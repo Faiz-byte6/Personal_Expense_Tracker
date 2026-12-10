@@ -1,0 +1,438 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ExpenseFlow Dashboard</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+        {% set category, message = messages[-1] %}
+        <div class="success-toast {{ category }}" id="successToast">
+            <div class="toast-icon">✓</div>
+            <div class="toast-message">{{ message }}</div>
+        </div>
+    {% endif %}
+{% endwith %}
+
+
+
+<div class="dashboard">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+
+        <h2>Expense<span>Flow</span></h2>
+
+        
+    </aside>
+
+    <main class="main-content">
+
+        <!-- DASHBOARD HEADER -->
+        <header>
+
+
+<details class="section-menu" id="sectionMenu">
+    <summary>☰ Sections</summary>
+
+    <nav class="section-menu-list">
+        <a href="#dashboard">Dashboard</a>
+        <a href="#budget">Monthly Budget</a>
+        <a href="#add-expense">Add Expense</a>
+        <a href="#analytics">Expense Analytics</a>
+        <a href="#transactions">Recent Transactions</a>
+    </nav>
+</details>
+
+
+            <h1>Dashboard</h1>
+            <p>Welcome to your personal finance tracker.</p>
+        </header>
+
+        <!-- DASHBOARD STATISTICS -->
+        <section class="stats">
+
+            <div class="card">
+                <p>Monthly Expenses</p>
+                <h2>₹{{ "%.2f"|format(total) }}</h2>
+            </div>
+
+            <div class="card">
+                <p>Total Transactions</p>
+                <h2>{{ count }}</h2>
+            </div>
+
+            <div class="card">
+                <p>Categories Used</p>
+                <h2>{{ category_data|length }}</h2>
+            </div>
+
+        </section>
+
+        <!-- MONTHLY BUDGET -->
+        <section class="budget-card" id="budget">
+
+            <h2>Monthly Budget</h2>
+
+            <form action="{{ url_for('set_budget') }}"
+                  method="POST"
+                  class="budget-form">
+
+                <input
+                    type="number"
+                    name="amount"
+                    placeholder="Enter monthly budget"
+                    min="1"
+                    step="0.01"
+                    value="{{ budget if budget else '' }}"
+                    required
+                >
+
+                <button type="submit">Set Budget</button>
+
+            </form>
+
+            {% if budget > 0 %}
+
+                <div class="budget-details">
+
+                    <div class="budget-item">
+                        <p>Total Budget</p>
+                        <h3>₹{{ "{:,.0f}".format(budget) }}</h3>
+                    </div>
+
+                    <div class="budget-item">
+                        <p>Amount Spent</p>
+                        <h3>₹{{ "{:,.0f}".format(total) }}</h3>
+                    </div>
+
+                    <div class="budget-item">
+                        <p>Remaining</p>
+                        <h3>₹{{ "{:,.0f}".format(remaining_budget) }}</h3>
+                    </div>
+
+                </div>
+
+                <div class="budget-status-row">
+
+                    <div class="budget-progress">
+
+                        <div
+                            class="budget-progress-fill {% if remaining_budget < 0 %}over-budget{% endif %}"
+                            data-progress="{{ budget_percentage }}">
+                        </div>
+
+                    </div>
+
+                    {% if remaining_budget < 0 %}
+
+                        <p class="budget-warning">
+                            You have exceeded your monthly budget!
+                        </p>
+
+                    {% elif budget_percentage >= 80 %}
+
+                        <p class="budget-warning">
+                            You are approaching your budget limit.
+                        </p>
+
+                    {% else %}
+
+                        <p class="budget-success">
+                            You are within your monthly budget.
+                        </p>
+
+                    {% endif %}
+
+                </div>
+
+            {% else %}
+
+                <p class="subtitle">
+                    No monthly budget set yet. Enter an amount above to get started.
+                </p>
+
+            {% endif %}
+
+        </section>
+
+        <!-- ADD NEW EXPENSE -->
+       
+<section class="panel" id="add-expense">
+
+    <h2>Add New Expense</h2>
+
+    <form action="{{ url_for('add_expense') }}" method="POST" id="expenseForm">
+
+        <label for="expense-title">Expense Name</label>
+        <input
+            type="text"
+            id="expense-title"
+            name="title"
+            placeholder="Grocery shopping"
+            maxlength="100"
+            minlength="2"
+            pattern=".*\S.*"
+            title="Please enter a valid expense name."
+            required
+        >
+
+        <label for="expense-amount">Amount (₹)</label>
+        <input
+            type="number"
+            id="expense-amount"
+            name="amount"
+            placeholder="Enter amount"
+            min="0.01"
+            max="10000000"
+            step="0.01"
+            required
+        >
+
+        <label for="expense-category">Category</label>
+        <select id="expense-category" name="category" required>
+            {% for category in categories %}
+                <option value="{{ category }}">{{ category }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="expense-date">Date</label>
+        <input
+            type="date"
+            id="expense-date"
+            name="expense_date"
+            value="{{ today }}"
+            max="{{ today }}"
+            required
+        >
+
+        <button type="submit">Add Expense</button>
+
+    </form>
+
+</section>
+
+
+        <!-- EXPENSE ANALYTICS -->
+        <section class="panel analytics" id="analytics">
+
+            <h2>Expense Analytics</h2>
+
+            <p class="subtitle">
+                Your monthly spending by category.
+            </p>
+
+            <div class="chart-container">
+                <canvas id="expenseChart"></canvas>
+            </div>
+
+        </section>
+
+        <!-- DATE FILTER -->
+        <div class="panel date-filter">
+
+            <h2>Filter Expenses</h2>
+
+            <form action="{{ url_for('index') }}#transactions"
+                  method="GET">
+
+                <label for="period">Select Period</label>
+
+                <select
+                    name="period"
+                    id="period"
+                    onchange="toggleCustomDates()">
+
+                    <option value="all" {% if period == 'all' %}selected{% endif %}>
+                        All Expenses
+                    </option>
+
+                    <option value="today" {% if period == 'today' %}selected{% endif %}>
+                        Today
+                    </option>
+
+                    <option value="week" {% if period == 'week' %}selected{% endif %}>
+                        This Week
+                    </option>
+
+                    <option value="month" {% if period == 'month' %}selected{% endif %}>
+                        This Month
+                    </option>
+
+                    <option value="custom" {% if period == 'custom' %}selected{% endif %}>
+                        Custom Date Range
+                    </option>
+
+                </select>
+
+                <div
+                    id="custom-date-fields"
+                    {% if period != 'custom' %}hidden{% endif %}
+                    style="gap: 12px; margin-top: 15px;">
+
+                    <div>
+                        <label for="start_date">Start Date</label>
+
+                        <input
+                            type="date"
+                            id="start_date"
+                            name="start_date"
+                            value="{{ start_date }}"
+                        >
+                    </div>
+
+                    <div>
+                        <label for="end_date">End Date</label>
+
+                        <input
+                            type="date"
+                            id="end_date"
+                            name="end_date"
+                            value="{{ end_date }}"
+                        >
+                    </div>
+
+                </div>
+
+                <button type="submit">Apply Filter</button>
+
+                <a href="{{ url_for('index') }}">Clear Filter</a>
+
+            </form>
+
+        </div>
+
+        <!-- RECENT TRANSACTIONS -->
+        <section class="panel" id="transactions">
+
+            <h2>Recent Transactions</h2>
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>Expense</th>
+                        <th>Category</th>
+                        <th>Date</th>
+                        <th>Amount</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for expense in expenses %}
+
+                    <tr>
+
+                        <td>{{ expense['title'] }}</td>
+
+                        <td>{{ expense['category'] }}</td>
+
+                        <td>{{ expense['expense_date'] }}</td>
+
+                        <td>
+                            ₹{{ "%.2f"|format(expense['amount']) }}
+                        </td>
+
+                        <td>
+
+                            <a
+                                class="edit-btn"
+                                href="{{ url_for('edit_expense', expense_id=expense['id']) }}">
+                                Edit
+                            </a>
+
+                            <form
+                                action="{{ url_for('delete_expense', expense_id=expense['id']) }}"
+                                method="POST"
+                                style="display:inline;">
+
+                                <button
+                                    type="submit"
+                                    class="delete-btn">
+                                    Delete
+                                </button>
+
+                            </form>
+
+                        </td>
+
+                    </tr>
+
+                    {% else %}
+
+                    <tr>
+                        <td colspan="5" class="empty">
+                            No expenses recorded yet.
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+            <!-- DOWNLOAD CSV AT BOTTOM -->
+            
+<div class="download-section">
+
+    <a href="{{ url_for('export_csv') }}" class="edit-btn">
+        Download CSV
+    </a>
+
+    <a href="{{ url_for('export_excel') }}" class="edit-btn">
+        Download Excel
+    </a>
+
+    <a href="{{ url_for('export_pdf') }}" class="delete-btn">
+        Download PDF
+    </a>
+
+</div>
+
+        </section>
+
+    </main>
+
+</div>
+
+<!-- LOCAL CHART.JS LIBRARY -->
+<script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
+
+<!-- CHART DATA FROM FLASK -->
+<script id="chart-data" type="application/json">
+{
+    "labels": {{ category_data | map(attribute='category') | list | tojson }},
+    "values": {{ category_data | map(attribute='total') | list | tojson }}
+}
+</script>
+
+<!-- EXPENSEFLOW JAVASCRIPT -->
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+
+<!-- CUSTOM DATE FILTER -->
+<script>
+function toggleCustomDates() {
+
+    const period = document.getElementById("period").value;
+    const fields = document.getElementById("custom-date-fields");
+
+    fields.hidden = period !== "custom";
+
+}
+</script>
+
+</body>
+</html>
